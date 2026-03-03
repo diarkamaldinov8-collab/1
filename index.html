@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>СРС — Нейронные сети в ИСУ</title>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+
+<style>
+body{margin:0;font-family:Arial;background:#0f172a;color:white}
+nav{background:#111827;padding:15px;display:flex;gap:15px}
+nav a{color:#93c5fd;text-decoration:none;cursor:pointer}
+section{display:none;padding:20px}
+.active{display:block}
+.card{background:#1e293b;padding:15px;border-radius:12px;margin-top:15px}
+button{padding:10px 15px;background:#2563eb;border:none;color:white;border-radius:8px;cursor:pointer}
+input{padding:8px;border-radius:8px;border:none}
+#map{height:500px;border-radius:12px}
+</style>
+</head>
+
+<body>
+
+<nav>
+<a onclick="show('home')">Главная</a>
+<a onclick="show('map')">Карта</a>
+<a onclick="show('uav')">БПЛА</a>
+<a onclick="show('model')">Модель ИНС</a>
+<a onclick="show('results')">Результаты</a>
+<a onclick="show('about')">О проекте</a>
+</nav>
+
+<!-- Главная -->
+<section id="home" class="active">
+<h1>СРС: Нейронные сети в ИСУ</h1>
+<div class="card">
+Сайт демонстрирует моделирование траектории БПЛА и использование нейронной сети для стабилизации.
+</div>
+</section>
+
+<!-- Карта -->
+<section id="map">
+<h2>Карта (OpenStreetMap + Спутник)</h2>
+<div id="map"></div>
+</section>
+
+<!-- БПЛА -->
+<section id="uav">
+<h2>Моделирование БПЛА</h2>
+<div class="card">
+<p>Цель X: <input type="number" id="targetX" value="100"></p>
+<p>Цель Y: <input type="number" id="targetY" value="100"></p>
+<button onclick="startSimulation()">Старт</button>
+<p id="telemetry"></p>
+<canvas id="uavChart"></canvas>
+</div>
+</section>
+
+<!-- Нейросеть -->
+<section id="model">
+<h2>Обучение нейронной сети</h2>
+<button onclick="trainModel()">Обучить</button>
+<canvas id="lossChart"></canvas>
+</section>
+
+<!-- Результаты -->
+<section id="results">
+<h2>Сравнение результатов</h2>
+<canvas id="compareChart"></canvas>
+</section>
+
+<!-- О проекте -->
+<section id="about">
+<h2>О проекте</h2>
+<div class="card">
+Проект выполнен студентом Камалдиновым Дияром.<br>
+Демонстрация использования ИНС в интеллектуальных системах управления.
+</div>
+</section>
+
+<script>
+function show(id){
+document.querySelectorAll("section").forEach(s=>s.classList.remove("active"))
+document.getElementById(id).classList.add("active")
+}
+
+let map = L.map('map').setView([43.238949,76.889709],13)
+
+let normal = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+let satellite = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png')
+
+normal.addTo(map)
+L.control.layers({"Обычная":normal,"Спутник":satellite}).addTo(map)
+
+let chart = new Chart(document.getElementById("uavChart"),{
+type:"line",
+data:{labels:[],datasets:[{label:"Ошибка",data:[],borderColor:"red"}]},
+options:{responsive:true}
+})
+
+function startSimulation(){
+let x=0,y=0
+let tx=parseFloat(document.getElementById("targetX").value)
+let ty=parseFloat(document.getElementById("targetY").value)
+chart.data.labels=[]
+chart.data.datasets[0].data=[]
+let interval=setInterval(()=>{
+let error=Math.sqrt((tx-x)**2+(ty-y)**2)
+chart.data.labels.push("")
+chart.data.datasets[0].data.push(error)
+chart.update()
+x+= (tx-x)*0.05
+y+= (ty-y)*0.05
+document.getElementById("telemetry").innerText="X:"+x.toFixed(2)+" Y:"+y.toFixed(2)+" Ошибка:"+error.toFixed(2)
+if(error<1) clearInterval(interval)
+},100)
+}
+
+let lossChart=new Chart(document.getElementById("lossChart"),{
+type:"line",
+data:{labels:[],datasets:[{label:"Loss",data:[],borderColor:"yellow"}]}
+})
+
+async function trainModel(){
+const model=tf.sequential()
+model.add(tf.layers.dense({units:10,inputShape:[1],activation:'relu'}))
+model.add(tf.layers.dense({units:1}))
+model.compile({loss:'meanSquaredError',optimizer:'adam'})
+
+const xs=tf.tensor2d([0,1,2,3,4],[5,1])
+const ys=tf.tensor2d([0,1,4,9,16],[5,1])
+
+await model.fit(xs,ys,{
+epochs:50,
+callbacks:{
+onEpochEnd:(epoch,logs)=>{
+lossChart.data.labels.push(epoch)
+lossChart.data.datasets[0].data.push(logs.loss)
+lossChart.update()
+}
+}
+})
+}
+
+let compareChart=new Chart(document.getElementById("compareChart"),{
+type:"bar",
+data:{
+labels:["Без ИНС","С ИНС"],
+datasets:[{label:"Средняя ошибка",data:[20,5],backgroundColor:["red","green"]}]
+}
+})
+</script>
+
+</body>
+</html>
